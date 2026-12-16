@@ -6,9 +6,14 @@ UART0). WiFi status, GPIO/PWM/ADC control, file storage exposed as a native
 USB drive, per-pin CSV logging and a busybox-like web shell. C port of the
 ESP32-C3 [c3dash] project using the arduino-pico core.
 
-No BLE. No OLED. No OTA.
-
 AT+UART_DEF=921600,8,1,0,0
+
+## Simulator
+
+Open **`dash2-sim.html`** — a fully offline, single-file simulation of the web
+dashboard (all tabs, simulated data, zero network).
+
+Hosted at https://edgebites.github.io/rp2040-esp8285-dashboard/dash2-sim.html via GitHub Pages.
 
 ## Features
 
