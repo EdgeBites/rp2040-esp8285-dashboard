@@ -1,0 +1,74 @@
+# USB MSC Fix Plan for Windows Visibility
+
+## Root Cause Analysis
+
+The USB mass storage drive is not visible on Windows due to:
+
+1. **VID/PID Mismatch** - Board defines `USBD_VID`/`USBD_PID` (0x2e8a/0xf00a for Pico W), but Adafruit_TinyUSB uses `USB_VID`/`USB_PID` defaulting to Adafruit's (0x239a/0xcafe). Windows sees wrong VID/PID.
+
+2. **Misleading Product Descriptor** - Line 1657: `TinyUSBDevice.setProductDescriptor("RGB Keyboard")` - confusing for MSC device.
+
+3. **Missing Manufacturer Descriptor** - Defaults to "Adafruit" instead of "Raspberry Pi".
+
+4. **Insufficient Re-enumeration Delay** - Only 10ms in `usb_reenum_begin()` - Windows needs more time to process disconnect/reconnect.
+
+5. **Product Descriptor Set Too Late** - Set in `setup()` after Arduino core already called `TinyUSB_Device_Init()`.
+
+## Implementation Plan
+
+### 1. Add USB Descriptor Definitions (before includes in main.cpp)
+```cpp
+#define USB_VID 0x2e8a
+#define USB_PID 0xf00a
+#define USB_MANUFACTURER "Raspberry Pi"
+#define USB_PRODUCT "Dash2 Data"
+```
+Place these before `#include <Adafruit_TinyUSB.h>` so they're picked up by `Adafruit_USBD_Device.cpp` defaults.
+
+### 2. Fix Product Descriptor (line 1657)
+Change:
+```cpp
+TinyUSBDevice.setProductDescriptor("RGB Keyboard");
+```
+To:
+```cpp
+TinyUSBDevice.setProductDescriptor("Dash2 Data");
+```
+
+### 3. Add Manufacturer Descriptor (in setup())
+Add before product descriptor:
+```cpp
+TinyUSBDevice.setManufacturerDescriptor("Raspberry Pi");
+```
+
+### 4. Increase Re-enumeration Delay (in usb_reenum_begin())
+Change:
+```cpp
+s_usb_reenum_deadline = br_millis() + 10;
+```
+To:
+```cpp
+s_usb_reenum_deadline = br_millis() + 1000;  // 1 second for Windows
+```
+
+### 5. (Optional) Add Serial Number Descriptor
+```cpp
+// Use board unique ID for persistent serial number
+char serial[33];
+pico_get_unique_board_id((pico_unique_board_id_t*)serial);
+// Format as hex string and set
+TinyUSBDevice.setSerialDescriptor(serial_str);
+```
+
+## Files to Modify
+- `/home/jz/rp1/dash2/src/main.cpp` - All changes
+
+## Testing
+1. Build: `make build`
+2. Flash: `make upload` or `make upload-full`
+3. Verify on Windows: Device appears as "Dash2 Data" mass storage drive with correct VID/PID (0x2e8a/0xf00a)
+
+## Notes
+- Dynamic MSC attachment (config-dependent) is correct approach
+- The 1-second re-enumeration delay should be sufficient for Windows USB stack
+- VID/PID fix ensures Windows recognizes device as Raspberry Pi Pico W
